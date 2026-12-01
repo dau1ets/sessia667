@@ -1,0 +1,30 @@
+@media (max-width: 800px) {
+  .sidebar { display: none; }
+  .main-area { margin-left: 0; padding-bottom: 78px; }
+  .topbar { height: 58px; padding: 0 19px; }
+  .mobile-brand { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 820; letter-spacing: .8px; }
+  .mobile-brand .brand-mark { width: 29px; height: 29px; border-radius: 9px; font-size: 13px; }
+  .breadcrumb { display: none; }
+  .page-content { padding: 25px 19px 32px; }
+  .app-footer { padding: 0 19px 20px; }
+  .mobile-nav { position: fixed; z-index: 10; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 7px 5px max(8px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -5px 18px rgba(24,34,53,.035); }
+  .mobile-nav .nav-item { flex-direction: column; justify-content: center; gap: 4px; padding: 6px 2px; border-radius: 8px; font-size: 9px; }
+  .mobile-nav .nav-icon { font-size: 16px; }
+  .welcome { min-height: 183px; padding: 25px 22px; }
+  .welcome-mark { right: -12px; width: 112px; height: 112px; border-radius: 34px; font-size: 76px; opacity: .7; }
+}
+@media (max-width: 520px) {
+  .stats-grid { grid-template-columns: 1fr 1fr; gap: 9px; }
+  .stat-card { padding: 14px; }
+  .stat-card:last-child { grid-column: 1 / -1; }
+  .stat-card strong { font-size: 24px; }
+  .section-heading { margin-top: 27px; }
+  .next-card { padding: 16px; gap: 12px; }
+  .welcome .muted { max-width: 280px; font-size: 12px; }
+  .welcome h1 { max-width: 270px; font-size: 27px; }
+  .welcome-mark { right: -35px; opacity: .45; }
+  .subject-grid { grid-template-columns: 1fr; gap: 11px; }
+  .subject-card { min-height: 0; padding: 18px; }
+  .quiz-card { padding: 20px 16px; border-radius: 14px; }
+  .answer-option { font-size: 12px; }
+}
