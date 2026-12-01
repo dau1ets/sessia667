@@ -1,0 +1,16 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #20242c;
+  background: #f7f8fa;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-soft: #f1f3f6;
+  --text: #20242c;
+  --muted: #78808d;
+  --line: #e8ebef;
+  --accent: #5368d5;
+  --accent-soft: #edf0ff;
+  --shadow: 0 8px 28px rgba(25, 35, 60, .045);
+}
