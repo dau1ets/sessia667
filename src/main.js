@@ -1,0 +1,66 @@
+import "./styles/variables.css";
+import "./styles/global.css";
+import "./styles/layout.css";
+import "./styles/components.css";
+import "./styles/responsive.css";
+import "./styles/quiz.css";
+import bank from "./data/question-bank.json";
+import { openDatabase, getAllRecords, putRecord, getCounts } from "./db/indexeddb.js";
+
+const $ = (s, root=document) => root.querySelector(s);
+const esc = (v="") => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const allQuestions = bank.subjects.flatMap(s => s.questions.map(q => ({...q,subject_id:s.id})));
+let page="home", activeQuiz=null, dark=localStorage.getItem("quiz-theme")==="dark";
+
+async function seedBank(){
+  const existing=await getAllRecords("subjects");
+  const known=new Set(existing.map(x=>x.id));
+  for(const s of bank.subjects){
+    if(!known.has(s.id)) await putRecord("subjects",{id:s.id,title:s.title,description:s.description,created_at:new Date().toISOString()});
+  }
+  const old=await getAllRecords("questions");
+  const ids=new Set(old.map(q=>q.id));
+  for(const q of allQuestions) if(!ids.has(q.id)) await putRecord("questions",q);
+}
+async function data(){
+  const [subjects,questions,attempts,sessions,progress,favorites]=await Promise.all(["subjects","questions","attempts","test_sessions","user_question_progress","favorites"].map(getAllRecords));
+  return {subjects,questions,attempts,sessions,progress,favorites};
+}
+function shell(content){
+ const nav=[['home','⌂','Басты бет'],['subjects','▤','Пәндер'],['mistakes','!','Қателер'],['statistics','▥','Статистика'],['profile','◯','Профиль']];
+ return `<div class="app-shell ${dark?'dark':''}"><aside class="sidebar"><a class="brand" href="#" data-page="home"><span class="brand-mark">Q</span><span>QUIZ</span></a><p class="nav-caption">МӘЗІР</p><nav class="side-nav">${nav.map(([id,ic,t])=>`<button class="nav-item ${page===id?'active':''}" data-page="${id}"><span class="nav-icon">${ic}</span>${t}</button>`).join('')}</nav><div class="sidebar-bottom"><span class="status-dot"></span> Офлайн дайын</div></aside><main class="main-area"><header class="topbar"><div class="mobile-brand"><span class="brand-mark">Q</span> QUIZ</div><div class="breadcrumb">QUIZ <span>/</span> ${nav.find(x=>x[0]===page)?.[2]||'Тест'}</div><button class="theme-toggle" id="theme">${dark?'☼':'☾'}</button></header><div class="page-content">${content}</div><footer class="app-footer">QUIZ PWA <span>•</span> Офлайн оқу режимі</footer></main><nav class="mobile-nav">${nav.map(([id,ic,t])=>`<button class="nav-item ${page===id?'active':''}" data-page="${id}"><span class="nav-icon">${ic}</span><span>${t}</span></button>`).join('')}</nav></div>`;
+}
+function bind(){
+ document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();page=b.dataset.page;activeQuiz=null;render();}));
+ $('#theme')?.addEventListener('click',()=>{dark=!dark;localStorage.setItem('quiz-theme',dark?'dark':'light');render();});
+}
+async function render(){
+ const d=await data(); const app=$('#app');
+ if(activeQuiz){app.innerHTML=shell(quizMarkup(activeQuiz));bind();bindQuiz();return;}
+ let content='';
+ if(page==='home'){
+  const unique=new Set(d.attempts.map(a=>a.question_id)).size, correct=d.attempts.filter(a=>a.is_correct).length;
+  content=`<section class="welcome"><div><p class="eyebrow">СЕНІҢ ДАЙЫНДЫҒЫҢ</p><h1>Білімге бір қадам жақын.</h1><p class="muted">Тест тапсырмаларын орында, қателеріңді қайтала және прогресті бақыла.</p></div><div class="welcome-mark">Q</div></section><section class="section-heading"><div><h2>Оқу көрсеткіштері</h2><p class="muted">Нақты сақталған нәтижелер</p></div></section><div class="stats-grid"><article class="stat-card"><span class="stat-label">Пәндер</span><strong>${d.subjects.length}</strong><span class="stat-note">Жүктелген пәндер</span></article><article class="stat-card"><span class="stat-label">Бірегей сұрақтар</span><strong>${unique}</strong><span class="stat-note">Кемінде бір рет жауап берілген</span></article><article class="stat-card"><span class="stat-label">Дұрыс жауап</span><strong>${correct}</strong><span class="stat-note">Барлық әрекет бойынша</span></article></div><section class="section-heading"><div><h2>Жалғастыру</h2><p class="muted">Пәнді таңдап, дайындықты баста</p></div></section><div class="subject-grid">${d.subjects.map(s=>`<article class="subject-card"><div class="subject-symbol">▤</div><h3>${esc(s.title)}</h3><p>${esc(s.description||'')}</p><span class="muted">${d.questions.filter(q=>q.subject_id===s.id).length} сұрақ</span><button class="primary-button" data-start-subject="${s.id}">Тестті бастау →</button></article>`).join('')}</div>`;
+ }else if(page==='subjects'){
+  content=`<section class="page-intro"><p class="eyebrow">QUIZ / ПӘНДЕР</p><h1>Пәндер</h1><p class="muted">Әр пән үш деңгейге бөлінген. Деңгейді және сұрақ санын таңда.</p></section><div class="subject-grid">${d.subjects.map(s=>{const n=d.questions.filter(q=>q.subject_id===s.id);return `<article class="subject-card"><div class="subject-symbol">▤</div><h3>${esc(s.title)}</h3><p>${esc(s.description||'')}</p><div class="level-row">${[1,2,3].map(l=>`<span>Деңгей ${l}: ${n.filter(q=>q.level===l).length}</span>`).join('')}</div><button class="primary-button" data-start-subject="${s.id}">Тестті бастау →</button></article>`}).join('')}</div>`;
+ }else if(page==='mistakes'){
+  const bad=d.attempts.filter(a=>!a.is_correct).slice().reverse(); const map=new Map(d.questions.map(q=>[q.id,q]));
+  content=`<section class="page-intro"><p class="eyebrow">QUIZ / ҚАТЕЛЕР</p><h1>Қателермен жұмыс</h1><p class="muted">Қате жауап берген сұрақтар осы жерде сақталады.</p></section>${bad.length?`<div class="mistake-list">${bad.map(a=>{const q=map.get(a.question_id);return q?`<article class="content-card"><span class="eyebrow">${esc(d.subjects.find(s=>s.id===q.subject_id)?.title||'Пән')} · ${q.level}-деңгей</span><h3>${esc(q.question||'Сұрақ мәтіні файлда бос')}</h3><p class="muted">Сенің жауабың: ${esc(q.options[a.selected_answer]||'—')}</p><p class="correct-answer">Дұрыс жауап: ${esc(q.options[q.correct]||'Анықталмаған')}</p><button class="text-button" data-review="${q.id}">Қайталау</button></article>`:''}).join('')}</div>`:'<section class="content-card empty-state"><h3>Қате жауаптар әзірге жоқ</h3><p class="muted">Тест тапсырғаннан кейін қателер автоматты түрде осында жиналады.</p></section>'}`;
+ }else if(page==='statistics'){
+  const total=d.attempts.length, ok=d.attempts.filter(a=>a.is_correct).length, percent=total?Math.round(ok/total*100):0;
+  content=`<section class="page-intro"><p class="eyebrow">QUIZ / СТАТИСТИКА</p><h1>Оқу статистикасы</h1><p class="muted">Көрсеткіштер нақты сақталған жауаптардан есептеледі.</p></section><div class="stats-grid"><article class="stat-card"><span class="stat-label">Барлық әрекет</span><strong>${total}</strong></article><article class="stat-card"><span class="stat-label">Дұрыс жауап</span><strong>${ok}</strong></article><article class="stat-card"><span class="stat-label">Дәлдік</span><strong>${percent}%</strong></article></div><section class="content-card"><h3>Пәндер бойынша</h3>${d.subjects.map(s=>{const qs=d.questions.filter(q=>q.subject_id===s.id).map(q=>q.id);const a=d.attempts.filter(x=>qs.includes(x.question_id));const good=a.filter(x=>x.is_correct).length;return `<div class="stat-line"><span>${esc(s.title)}</span><strong>${a.length?Math.round(good/a.length*100):0}%</strong><span class="muted">${a.length} әрекет</span></div>`}).join('')}</section>`;
+ }else{
+  content=`<section class="page-intro"><p class="eyebrow">QUIZ / ПРОФИЛЬ</p><h1>Профиль және баптаулар</h1><p class="muted">Қосымша әзірге құрылғыда офлайн жұмыс істейді.</p></section><section class="content-card"><h3>Деректерді сақтау</h3><p class="muted">Сұрақтар мен жауаптар осы браузердің IndexedDB қоймасында сақталады. Браузер деректерін тазалау прогресті өшіруі мүмкін.</p><button class="primary-button" id="export">JSON резервтік көшірмесін жүктеу</button><p class="muted small-note">Supabase бұл жинақта әлі қосылмаған; бұлттық синхрондау жоқ.</p></section>`;
+ }
+ app.innerHTML=shell(content);bind();
+ document.querySelectorAll('[data-start-subject]').forEach(b=>b.addEventListener('click',()=>startQuiz(b.dataset.startSubject)));
+ document.querySelectorAll('[data-review]').forEach(b=>b.addEventListener('click',()=>startQuiz(d.questions.find(q=>q.id===b.dataset.review)?.subject_id,b.dataset.review)));
+ $('#export')?.addEventListener('click',async()=>{const blob=new Blob([JSON.stringify(await data(),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='quiz-backup.json';a.click();URL.revokeObjectURL(a.href);});
+}
+async function startQuiz(subjectId,onlyId=null){
+ const d=await data();let qs=d.questions.filter(q=>q.subject_id===subjectId);if(onlyId)qs=qs.filter(q=>q.id===onlyId);else{const level=Number(prompt('Деңгейді таңдаңыз: 1, 2 немесе 3','1'));if(![1,2,3].includes(level))return;qs=qs.filter(q=>q.level===level);const n=Math.max(1,Math.min(qs.length,Number(prompt(`Сұрақ саны (1–${qs.length})`,'10'))||10));qs=qs.sort(()=>Math.random()-.5).slice(0,n);}if(!qs.length){alert('Бұл таңдауда сұрақ жоқ.');return;}activeQuiz={subjectId,questions:qs,index:0,answers:[],startedAt:new Date().toISOString()};render();
+}
+function quizMarkup(qz){const q=qz.questions[qz.index];const selected=qz.answers[qz.index];return `<section class="quiz-top"><button class="text-button" id="exit">← Пәндерге оралу</button><span class="muted">${qz.index+1} / ${qz.questions.length}</span></section><div class="progress-track"><span style="width:${(qz.index/qz.questions.length)*100}%"></span></div><section class="quiz-card"><p class="eyebrow">${q.level}-ДЕҢГЕЙ</p><h1>${esc(q.question||'Сұрақ мәтіні файлда көрсетілмеген.')}</h1><div class="answer-list">${q.options.map((o,i)=>`<button class="answer-option ${selected===i?'selected':''}" data-answer="${i}"><span class="option-letter">${String.fromCharCode(65+i)}</span><span>${esc(o)}</span></button>`).join('')}</div><div class="quiz-actions"><button class="primary-button" id="next" ${selected===undefined?'disabled':''}>${qz.index===qz.questions.length-1?'Аяқтау':'Келесі сұрақ →'}</button></div></section>`;}
+function bindQuiz(){const qz=activeQuiz,q=qz.questions[qz.index];$('#exit').onclick=()=>{activeQuiz=null;page='subjects';render();};document.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>{qz.answers[qz.index]=Number(b.dataset.answer);render();});$('#next').onclick=async()=>{const selected=qz.answers[qz.index];const ok=q.correct>=0&&selected===q.correct;await putRecord('attempts',{id:crypto.randomUUID(),user_id:'local',question_id:q.id,selected_answer:selected,is_correct:ok,created_at:new Date().toISOString()});if(qz.index<qz.questions.length-1){qz.index++;render();}else{const good=qz.questions.filter((x,i)=>x.correct>=0&&qz.answers[i]===x.correct).length;await putRecord('test_sessions',{id:crypto.randomUUID(),user_id:'local',subject_id:qz.subjectId,mode:'practice',started_at:qz.startedAt,completed_at:new Date().toISOString(),score:good,total:qz.questions.length});activeQuiz=null;page='statistics';render();alert(`Тест аяқталды! Дұрыс жауап: ${good}/${qz.questions.length}`);}};}
+await openDatabase();await seedBank();await render();
+if('serviceWorker'in navigator&&import.meta.env.PROD){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(console.error));}
